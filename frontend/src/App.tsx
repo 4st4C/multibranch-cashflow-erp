@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
+import { getDemoErpDashboard, createDemoErpEntry, settleDemoErpEntry } from "./demoApi";
 
 interface Branch {
   id: number;
@@ -93,6 +94,7 @@ export default function App() {
   const [branchFilter, setBranchFilter] = useState<string>("ALL");
   const [data, setData] = useState<ErpPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [demoMode, setDemoMode] = useState(false);
 
   const [formBranchId, setFormBranchId] = useState<string>("");
   const [formCcId, setFormCcId] = useState<string>("");
@@ -104,9 +106,17 @@ export default function App() {
   const [formDueDate] = useState("2026-12-15");
 
   const loadDashboard = useCallback(async () => {
-    const qs = branchFilter === "ALL" ? "" : `?branch_id=${branchFilter}`;
-    const res = await fetch(`/api/dashboard${qs}`);
-    const json: ErpPayload = await res.json();
+    let json: ErpPayload;
+    try {
+      const qs = branchFilter === "ALL" ? "" : `?branch_id=${branchFilter}`;
+      const res = await fetch(`/api/dashboard${qs}`);
+      if (!res.ok) throw new Error("API offline");
+      json = await res.json();
+      setDemoMode(false);
+    } catch {
+      json = getDemoErpDashboard(branchFilter);
+      setDemoMode(true);
+    }
     setData(json);
     setLoading(false);
 
@@ -126,20 +136,25 @@ export default function App() {
     e.preventDefault();
     if (!formBranchId || !formCcId || !formDesc || !formCounterparty || !formAmount) return;
 
-    await fetch("/api/entries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        branch_id: Number(formBranchId),
-        cost_center_id: Number(formCcId),
-        due_date: formDueDate,
-        description: formDesc,
-        counterparty: formCounterparty,
-        dre_group: formGroup,
-        status: formStatus,
-        amount: Number(formAmount),
-      }),
-    });
+    const payload = {
+      branch_id: Number(formBranchId),
+      cost_center_id: Number(formCcId),
+      due_date: formDueDate,
+      description: formDesc,
+      counterparty: formCounterparty,
+      dre_group: formGroup,
+      status: formStatus,
+      amount: Number(formAmount),
+    };
+    if (demoMode) {
+      createDemoErpEntry(payload);
+    } else {
+      await fetch("/api/entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    }
 
     setFormDesc("");
     setFormCounterparty("");
@@ -148,7 +163,11 @@ export default function App() {
   }
 
   async function handleSettle(entryId: number) {
-    await fetch(`/api/entries/${entryId}/settle`, { method: "PATCH" });
+    if (demoMode) {
+      settleDemoErpEntry(entryId);
+    } else {
+      await fetch(`/api/entries/${entryId}/settle`, { method: "PATCH" });
+    }
     await loadDashboard();
   }
 
@@ -174,7 +193,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-base font-semibold tracking-tight text-white">
-                MultiBranch Cashflow ERP
+                MultiBranch Cashflow ERP {demoMode && <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-mono uppercase">Demo Sandbox</span>}
               </h1>
               <p className="text-xs text-slate-300">
                 Controladoria Multi-Filiais, DRE Gerencial em Tempo Real & Alertas Orçamentários
